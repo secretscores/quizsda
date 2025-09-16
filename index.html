@@ -215,7 +215,7 @@
 
         <div class="actions">
           <button id="submitBtn" class="btn">Enviar respuestas</button>
-  <!--          <button id="resetBtn" class="btn" type="button" style="background:#6b7280">Reiniciar</button>   -->
+          <!-- <button id="resetBtn" class="btn" type="button" style="background:#6b7280">Reiniciar</button> -->
         </div>
 
         <div id="result" class="result" aria-live="polite" style="display:none"></div>
@@ -228,7 +228,7 @@
   </div>
 
   <script>
-    // === URL de tu Apps Script (ya con tu despliegue) ===
+    // URL de tu Apps Script (App Web)
     const ENDPOINT = "https://script.google.com/macros/s/AKfycbzZfS5_Vrp6SJR0N2pEslNXGi4vTp5gf_8Ux6PwdcLFA1rBHlcueZwWoUwCdRKQWoau/exec";
 
     (function(){
@@ -237,7 +237,7 @@
       const startBtn  = document.getElementById('startBtn');
       const quizSec   = document.getElementById('quizSection');
       const submitBtn = document.getElementById('submitBtn');
-      const resetBtn  = document.getElementById('resetBtn'); // puede ser null si está comentado
+      const resetBtn  = document.getElementById('resetBtn'); // puede ser null (botón comentado)
       const resultBox = document.getElementById('result');
       const headerTimer = document.getElementById('headerTimer');
 
@@ -332,7 +332,7 @@
         `;
         submitBtn.disabled = true;
 
-        // Preparar payload para Google Sheets
+        // Payload para Apps Script
         const payload = {
           firstName: firstName.value.trim(),
           lastName:  lastName.value.trim(),
@@ -342,20 +342,26 @@
           userAgent: navigator.userAgent
         };
 
-        // Enviar al endpoint (Apps Script)
+        // Enviar en application/x-www-form-urlencoded para evitar preflight CORS
         try {
           const res = await fetch(ENDPOINT, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: new URLSearchParams({ payload: JSON.stringify(payload) }).toString()
           });
-          const data = await res.json();
+
+          // Lee texto y trata de parsear JSON (hay casos donde el JSON viene como texto)
+          const txt = await res.text();
+          let data = null;
+          try { data = JSON.parse(txt); } catch (_) {}
+
+          console.log('POST /exec → status', res.status, 'body:', txt);
+
           const el = document.getElementById('syncStatus');
-          if (data && data.ok) {
+          if (res.ok && (!data || data.ok)) {
             el.textContent = '✅ Resultado guardado correctamente.';
           } else {
             el.textContent = '⚠️ No se pudo guardar (se mantiene en este dispositivo).';
-            // Fallback local
             try {
               const local = JSON.parse(localStorage.getItem('quiz_results') || '[]');
               local.push(payload);
@@ -363,6 +369,7 @@
             } catch {}
           }
         } catch (err) {
+          console.error('Error al enviar:', err);
           const el = document.getElementById('syncStatus');
           el.textContent = '⚠️ Sin conexión al backend (se guarda localmente).';
           try {
@@ -373,7 +380,7 @@
         }
       });
 
-      // Solo añadir el listener si el botón existe (lo tienes comentado)
+      // Solo si el botón existe (lo tienes comentado)
       if (resetBtn) {
         resetBtn.addEventListener('click', ()=>{
           stopTimer();
